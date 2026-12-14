@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Love Zombie Defence — 3D Asset Studio</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
   <script type="importmap">
     {
       "imports": {
@@ -35,6 +35,7 @@
         <div class="quota-label"><span id="quotaText">0 MB / 5.0 GB</span></div>
         <div class="quota-track"><div class="quota-fill" id="quotaFill" style="width:0%"></div></div>
       </div>
+      <button class="btn btn-ghost" id="helpBtn" title="Kullanım rehberi ve teknik hedefler">❓ Nasıl Kullanılır</button>
       <button class="btn btn-ghost hidden" id="pinBtn" title="Ekip PIN ayarla">🔑 PIN</button>
       <button class="btn btn-primary" id="openUploadBtn">+ .GLB Yükle</button>
     </div>
@@ -233,6 +234,60 @@
     </div>
   </div>
 
+  <!-- NASIL KULLANILIR MODALI -->
+  <div class="modal-backdrop hidden" id="helpModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>❓ Love Zombie · 3D Asset Studio — Nasıl Kullanılır?</h3>
+        <button class="icon-btn" id="closeHelpModal">✕</button>
+      </div>
+      <div class="help-body">
+        <div class="help-sec">
+          <h4>1. Model Yükleme &amp; Versiyonlama</h4>
+          <ul>
+            <li>Sağ üstten <b>+ .GLB Yükle</b> butonuna basın veya <code>.glb</code> dosyasını doğrudan 3D alana <b>sürükleyip bırakın</b>.</li>
+            <li><b>Yalnızca oyun-hazır son .glb dosyalarını</b> yükleyin (70 MB'lık ham taramaları / untextured / ara dosyaları kendi arşivinizde tutun).</li>
+            <li><b>Kategori</b>yi doğru seçin (Karakter, Platform, Mermi, Düşman, Kahraman, Çevre) — sağlık karnesi limitleri kategoriye göre hesaplar.</li>
+            <li>Revize yüklerken yeni kart açmayın: soldan mevcut modeli seçip sağ paneldeki <b>+ v2</b> butonundan yeni sürümü yükleyin.</li>
+          </ul>
+        </div>
+
+        <div class="help-sec">
+          <h4>2. Üstteki 3 Ana Mod</h4>
+          <ul>
+            <li><b>Tekil İnceleme:</b> Seçili modeli tek başına incelersiniz. Animasyon varsa altta <b>Animasyon Çubuğu</b> açılır (klip seçimi, <code>0.5×–3×</code> hız ve kare kaydırıcı).</li>
+            <li><b>Birleşik Sahne:</b> Platform + Karakter + Mermi gibi parçaları aynı sahnede birleştirip oranları ve animasyon sırasında iç içe geçme (clipping) olup olmadığını test edersiniz. <b>⚡ Hazır Kule Kur</b> tek tıkla kurulum yapar; <b>💾 Kaydet / 📂 Yükle</b> düzeni tarayıcıda saklar.</li>
+            <li><b>v1 ↔ v2 Kıyasla:</b> Aynı modelin iki sürümü arasındaki üçgen, VRAM, doku ve uyarı farklarını tablo ve 3D sahnede yan yana görürsünüz.</li>
+          </ul>
+        </div>
+
+        <div class="help-sec">
+          <h4>3. Kamera, Işık ve Sağ Panel</h4>
+          <ul>
+            <li><b>360° Serbest / Oyun Kamerası / Oyun Ölçeği (Uzak):</b> Modeli hem yakından hem oyunun gerçek yüksek ortografik kamerası ve uzaklığında görün.</li>
+            <li><b>Işıklar &amp; Yardımcılar:</b> Stüdyo, Gündüz, Gün Batımı ışıkları; 1 metrelik <b>Izgara</b>, <b>Tel Kafes</b> ve <b>Boyut Kutusu</b>.</li>
+            <li><b>Sağlık Karnesi (🟢 / 🟡 / 🔴):</b> Poligon, doku/VRAM, <code>doubleSided</code>, <code>Armature 0.01</code> ölçek, pivot ve animasyon kontrolleri yükleme anında otomatik çıkar.</li>
+            <li><b>Durum &amp; Notlar:</b> <code>Taslak / İncelemede / Revize / Onaylandı</code> seçip en alttan versiyon bazlı revize notu bırakabilirsiniz.</li>
+          </ul>
+        </div>
+
+        <div class="help-sec help-targets">
+          <h4>4. Teknik Hedeflerimiz (Steam + Mobil / Godot)</h4>
+          <div class="target-grid">
+            <div><b>Karakter / Kule:</b> ≤ 5.000 üçgen · 1024px doku</div>
+            <div><b>Platform:</b> ≤ 2.500 üçgen · 1024px doku</div>
+            <div><b>Mermi:</b> ≤ 500 üçgen · 256–512px doku</div>
+            <div><b>Düşman:</b> ≤ 4.000 üçgen · 512–1024px doku</div>
+          </div>
+          <p class="muted-small" style="margin:6px 0 0">Genel: Katı modellerde <code>doubleSided</code> kapalı · Blender <code>Apply Scale (1.0)</code> · Pivot zeminde (<code>Y=0</code>) · Rigli karakterlerde ayrı kısa <code>Idle</code> ve <code>Attack/Throw</code> (1–2 sn) klipleri.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="okHelpBtn">Anladım</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PIN MODALI -->
   <div class="modal-backdrop hidden" id="pinModal">
     <div class="modal modal-sm">
@@ -254,6 +309,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script type="module" src="/app.js?v=2"></script>
+  <script type="module" src="/app.js?v=3"></script>
 </body>
 </html>

@@ -42,6 +42,10 @@ const state = {
 const el = {
   quotaText: document.getElementById('quotaText'),
   quotaFill: document.getElementById('quotaFill'),
+  helpBtn: document.getElementById('helpBtn'),
+  helpModal: document.getElementById('helpModal'),
+  closeHelpModal: document.getElementById('closeHelpModal'),
+  okHelpBtn: document.getElementById('okHelpBtn'),
   pinBtn: document.getElementById('pinBtn'),
   openUploadBtn: document.getElementById('openUploadBtn'),
   searchInput: document.getElementById('searchInput'),
@@ -1116,6 +1120,10 @@ el.pinForm.addEventListener('submit', async (e) => {
 el.openUploadBtn.addEventListener('click', () => openUploadModal());
 el.closeUploadModal.addEventListener('click', () => el.uploadModal.classList.add('hidden'));
 el.cancelUploadBtn.addEventListener('click', () => el.uploadModal.classList.add('hidden'));
+el.helpBtn.addEventListener('click', () => el.helpModal.classList.remove('hidden'));
+el.closeHelpModal.addEventListener('click', () => el.helpModal.classList.add('hidden'));
+el.okHelpBtn.addEventListener('click', () => el.helpModal.classList.add('hidden'));
+el.helpModal.addEventListener('click', (e) => { if (e.target === el.helpModal) el.helpModal.classList.add('hidden'); });
 el.pinBtn.addEventListener('click', promptPin);
 el.closePinModal.addEventListener('click', () => el.pinModal.classList.add('hidden'));
 el.cancelPinBtn.addEventListener('click', () => el.pinModal.classList.add('hidden'));

@@ -231,6 +231,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); }
   border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
 }
 .modal-sm { max-width: 360px; }
+.modal-lg { max-width: 660px; max-height: 88vh; }
+.help-body { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.help-sec { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.help-sec h4 { margin: 0 0 6px; font-size: 13px; color: #b7f08c; }
+.help-sec ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.2px; }
+.help-sec code { background: var(--bg); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); font-size: 11px; color: #f6d18a; }
+.help-targets { border-color: rgba(114,176,67,.45); background: var(--green-soft); }
+.target-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; }
 .modal-head h3 { margin: 0; font-size: 16px; }
 .file-drop {
