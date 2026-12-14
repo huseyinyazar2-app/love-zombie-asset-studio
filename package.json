@@ -1,0 +1,14 @@
+{
+  "name": "love-zombie-asset-studio",
+  "version": "1.0.0",
+  "description": "Love Zombie Defence - Hafif 3D GLB Asset İnceleme ve Kontrol Platformu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

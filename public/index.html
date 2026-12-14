@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Love Zombie Defence — 3D Asset Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">3D</span>
+      <div>
+        <div class="brand-title">Love Zombie · Asset Studio</div>
+        <div class="brand-sub">Canlı 3D İnceleme &amp; Teknik Sağlık Karnesi</div>
+      </div>
+    </div>
+
+    <div class="mode-tabs" role="tablist">
+      <button class="mode-tab active" data-mode="single" title="Seçili modeli tek başına incele">Tekil İnceleme</button>
+      <button class="mode-tab" data-mode="compose" title="Platform + Kule + Mermi birleştirip oranları kontrol et">Birleşik Sahne</button>
+      <button class="mode-tab" data-mode="compare" title="Aynı modelin iki versiyonunu kıyasla">v1 ↔ v2 Kıyasla</button>
+    </div>
+
+    <div class="topbar-right">
+      <div class="quota-box" id="quotaBox" title="Sunucu disk kullanımı">
+        <div class="quota-label"><span id="quotaText">0 MB / 5.0 GB</span></div>
+        <div class="quota-track"><div class="quota-fill" id="quotaFill" style="width:0%"></div></div>
+      </div>
+      <button class="btn btn-ghost hidden" id="pinBtn" title="Ekip PIN ayarla">🔑 PIN</button>
+      <button class="btn btn-primary" id="openUploadBtn">+ .GLB Yükle</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- SOL PANEL: KATALOG -->
+    <aside class="sidebar">
+      <div class="sidebar-filters">
+        <input type="search" id="searchInput" placeholder="Model ara..." autocomplete="off" />
+        <div class="filter-row">
+          <select id="catFilter">
+            <option value="all">Tüm Kategoriler</option>
+            <option value="kule">Kule</option>
+            <option value="karakter">Karakter</option>
+            <option value="platform">Platform</option>
+            <option value="mermi">Mermi</option>
+            <option value="dusman">Düşman</option>
+            <option value="kahraman">Kahraman</option>
+            <option value="cevre">Çevre</option>
+          </select>
+          <select id="statusFilter">
+            <option value="all">Tüm Durumlar</option>
+            <option value="incelemede">İncelemede</option>
+            <option value="revize">Revize</option>
+            <option value="onaylandi">Onaylandı</option>
+            <option value="taslak">Taslak</option>
+          </select>
+        </div>
+      </div>
+      <div class="asset-list" id="assetList">
+        <div class="empty-hint">Yükleniyor...</div>
+      </div>
+    </aside>
+
+    <!-- ORTA: 3D VIEWPORT -->
+    <section class="stage-wrap">
+      <div class="stage-toolbar">
+        <div class="btn-group">
+          <button class="chip active" data-cam="persp" title="360° serbest kamera">360° Serbest</button>
+          <button class="chip" data-cam="iso" title="Oyunun ortografik yüksek açısı">Oyun Kamerası</button>
+          <button class="chip" data-cam="far" title="Gerçek oyun içi küçük ölçek testi">Oyun Ölçeği (Uzak)</button>
+        </div>
+        <div class="btn-group">
+          <button class="chip active" data-light="studio">Stüdyo</button>
+          <button class="chip" data-light="farm">Gündüz</button>
+          <button class="chip" data-light="sunset">Gün Batımı</button>
+        </div>
+        <div class="btn-group">
+          <button class="chip active" id="toggleGrid">Izgara (1m)</button>
+          <button class="chip" id="toggleWire">Tel Kafes</button>
+          <button class="chip" id="toggleBox">Boyut Kutusu</button>
+          <button class="chip" id="toggleSpin">Döndür</button>
+          <button class="chip" id="resetCam">Sıfırla</button>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <div class="drop-overlay hidden" id="dropOverlay">
+          <div class="drop-card">📦 .GLB dosyasını buraya bırakın</div>
+        </div>
+        <div class="viewport-empty" id="viewportEmpty">
+          <h3>Henüz model seçilmedi</h3>
+          <p>Sol listeden bir model seçin veya herhangi bir <b>.glb</b> dosyasını ekrana sürükleyip bırakın.</p>
+        </div>
+        <div class="viewport-loading hidden" id="viewportLoading">
+          <div class="spinner"></div>
+          <span id="loadingText">3D Model yükleniyor...</span>
+        </div>
+        <div class="hud-badge hidden" id="hudBadge"></div>
+      </div>
+
+      <!-- ANİMASYON ÇUBUĞU -->
+      <div class="anim-bar hidden" id="animBar">
+        <button class="btn btn-sm" id="animPlayBtn">⏸ Durdur</button>
+        <select id="animSelect"></select>
+        <input type="range" id="animScrub" min="0" max="1000" value="0" />
+        <span class="anim-time" id="animTime">0.00s / 0.00s</span>
+        <div class="btn-group">
+          <button class="chip" data-speed="0.5">0.5×</button>
+          <button class="chip active" data-speed="1">1×</button>
+          <button class="chip" data-speed="2">2×</button>
+          <button class="chip" data-speed="3">3×</button>
+        </div>
+      </div>
+
+      <!-- BİRLEŞİK SAHNE PANELİ -->
+      <div class="sub-panel hidden" id="composePanel">
+        <div class="sub-panel-head">
+          <b>Birleşik Sahne (Oran &amp; Yerleşim Testi)</b>
+          <div class="sub-actions">
+            <select id="composeAddSelect"></select>
+            <button class="btn btn-sm btn-primary" id="composeAddBtn">+ Sahneye Ekle</button>
+            <button class="btn btn-sm btn-ghost" id="composeStackBtn" title="Seçili parçaları otomatik üst üste oturt">Üst Üste Oturt</button>
+            <button class="btn btn-sm btn-ghost" id="composeClearBtn">Temizle</button>
+          </div>
+        </div>
+        <div class="compose-items" id="composeItems">
+          <div class="muted-small">Platform, Karakter ve Mermi modellerini ekleyip aynı sahnede ölçeklerini test edin.</div>
+        </div>
+      </div>
+
+      <!-- VERSİYON KIYASLAMA PANELİ -->
+      <div class="sub-panel hidden" id="comparePanel">
+        <div class="sub-panel-head">
+          <b>Versiyon Kıyaslama</b>
+          <div class="sub-actions">
+            <label>A: <select id="cmpA"></select></label>
+            <label>B: <select id="cmpB"></select></label>
+            <button class="btn btn-sm btn-primary" id="cmpShowA">A'yı Göster</button>
+            <button class="btn btn-sm btn-primary" id="cmpShowB">B'yi Göster</button>
+          </div>
+        </div>
+        <div id="compareTableWrap" class="compare-wrap"></div>
+      </div>
+    </section>
+
+    <!-- SAĞ PANEL: SAĞLIK KARNESİ & YORUMLAR -->
+    <aside class="inspector" id="inspector">
+      <div class="empty-hint">Teknik karne ve yorumlar için bir model seçin.</div>
+    </aside>
+  </main>
+
+  <!-- YÜKLEME MODALI -->
+  <div class="modal-backdrop hidden" id="uploadModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="uploadModalTitle">Yeni .GLB Model Yükle</h3>
+        <button class="icon-btn" id="closeUploadModal">✕</button>
+      </div>
+      <form id="uploadForm">
+        <input type="hidden" id="upAssetId" value="" />
+        <div class="file-drop" id="fileDropZone">
+          <input type="file" id="upFile" accept=".glb" required />
+          <div id="fileDropLabel">
+            <b>.GLB dosyası seçin</b> veya buraya sürükleyin<br />
+            <span class="muted-small">Maksimum 100 MB · Sadece glTF 2.0 binary (.glb)</span>
+          </div>
+        </div>
+
+        <div class="form-grid" id="newAssetFields">
+          <label>
+            Model Adı
+            <input type="text" id="upName" placeholder="Örn. Gülleci Karakter" maxlength="80" />
+          </label>
+          <label>
+            Kategori
+            <select id="upCategory">
+              <option value="kule">Kule (Bütün)</option>
+              <option value="karakter">Karakter (Kule Zombisi)</option>
+              <option value="platform">Platform / İskele</option>
+              <option value="mermi">Mermi / Gülle</option>
+              <option value="dusman">Düşman</option>
+              <option value="kahraman">Kahraman / Boss</option>
+              <option value="cevre">Çevre / Harita</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-grid">
+          <label>
+            Yükleyen
+            <input type="text" id="upAuthor" placeholder="Adınız" maxlength="40" />
+          </label>
+          <label>
+            Not / Değişiklik Özeti
+            <input type="text" id="upNote" placeholder="Örn. Dokular 1K'ya indi, Idle eklendi" maxlength="400" />
+          </label>
+        </div>
+
+        <div class="progress-wrap hidden" id="uploadProgressWrap">
+          <div class="progress-track"><div class="progress-fill" id="uploadProgressFill"></div></div>
+          <div class="progress-text" id="uploadProgressText">Yükleniyor... %0</div>
+        </div>
+
+        <div class="error-box hidden" id="uploadError"></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelUploadBtn">İptal</button>
+          <button type="submit" class="btn btn-primary" id="submitUploadBtn">Yükle ve Analiz Et</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PIN MODALI -->
+  <div class="modal-backdrop hidden" id="pinModal">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h3>Ekip PIN Kodu</h3>
+        <button class="icon-btn" id="closePinModal">✕</button>
+      </div>
+      <p class="muted-small">Yükleme, yorum, onay ve silme işlemleri için ekip PIN kodunu girin. Tarayıcınızda hatırlanır.</p>
+      <form id="pinForm">
+        <input type="password" id="pinInput" placeholder="Ekip PIN kodu" autocomplete="current-password" required />
+        <div class="error-box hidden" id="pinError"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelPinBtn">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
