@@ -574,7 +574,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
   const port = Number(process.env.PORT || 3000);
   const { server } = createApp();
-  server.listen(port, '0.0.0.0', () => {
-    console.log(`Love Zombie Asset Studio running on http://0.0.0.0:${port}`);
+  server.listen(port, () => {
+    console.log(`Love Zombie Asset Studio running on port ${port}`);
   });
 }
