@@ -171,10 +171,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); }
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; margin-bottom: 8px;
 }
+.compose-anim-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .compose-row {
   display: grid; grid-template-columns: 140px repeat(4, 1fr) minmax(110px, auto) auto; gap: 6px; align-items: center;
   background: var(--panel-2); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); font-size: 11.5px;
+  cursor: pointer; transition: .12s;
 }
+.compose-row.selected { border-color: var(--green); background: rgba(114, 176, 67, 0.12); }
 .compose-row select { padding: 3px 5px; font-size: 11px; max-width: 150px; }
 .compose-row label { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .compose-row input[type=number] { width: 60px; padding: 3px 5px; font-size: 11.5px; }

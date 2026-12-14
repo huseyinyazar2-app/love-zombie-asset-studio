@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const STATUS_LABELS = {
@@ -33,6 +34,8 @@ const state = {
   animPlaying: true,
   composeAnimSpeed: 1,
   composeAnimPlaying: true,
+  selectedComposeUid: null,
+  gizmoMode: 'translate',
   pin: localStorage.getItem('lz_team_pin') || '',
   author: localStorage.getItem('lz_author') || '',
   composeItems: [], // { uid, assetId, version, category, name, group, mixer, clips, activeClipIdx, activeAction, x, y, z, rotY, height }
@@ -73,7 +76,8 @@ const el = {
   composeClearBtn: document.getElementById('composeClearBtn'),
   composeAnimBar: document.getElementById('composeAnimBar'),
   composeAnimPlayBtn: document.getElementById('composeAnimPlayBtn'),
-  composeAnimInfo: document.getElementById('composeAnimInfo'),
+  composeSelectInfo: document.getElementById('composeSelectInfo'),
+  gizmoDeselectBtn: document.getElementById('gizmoDeselectBtn'),
   composeItems: document.getElementById('composeItems'),
   comparePanel: document.getElementById('comparePanel'),
   cmpA: document.getElementById('cmpA'),
@@ -167,6 +171,60 @@ const composeRoot = new THREE.Group();
 composeRoot.visible = false;
 scene.add(composeRoot);
 
+// 3D Gizmo (TransformControls) for moving/rotating models in Compose mode
+const transformControls = new TransformControls(activeCamera, renderer.domElement);
+transformControls.setMode('translate');
+transformControls.setSize(0.85);
+const gizmoHelper = typeof transformControls.getHelper === 'function' ? transformControls.getHelper() : transformControls;
+gizmoHelper.visible = false;
+scene.add(gizmoHelper);
+
+transformControls.addEventListener('dragging-changed', (ev) => {
+  controls.enabled = !ev.value;
+});
+transformControls.addEventListener('objectChange', () => {
+  const item = state.composeItems.find((i) => i.uid === state.selectedComposeUid);
+  if (!item) return;
+  item.x = Math.round(item.group.position.x * 100) / 100;
+  item.y = Math.round(item.group.position.y * 100) / 100;
+  item.z = Math.round(item.group.position.z * 100) / 100;
+  item.rotY = Math.round(THREE.MathUtils.radToDeg(item.group.rotation.y));
+  syncComposeRowInputs(item);
+  updateBBoxHelper();
+});
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let pointerDownPos = null;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 0) pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.button !== 0 || !pointerDownPos) return;
+  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  pointerDownPos = null;
+  if (dist > 5 || state.mode !== 'compose' || transformControls.dragging) return;
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, activeCamera);
+
+  const targets = state.composeItems.map((i) => i.group);
+  const hits = raycaster.intersectObjects(targets, true);
+  if (hits.length > 0) {
+    let obj = hits[0].object;
+    while (obj && obj.parent !== composeRoot) obj = obj.parent;
+    const hitItem = state.composeItems.find((i) => i.group === obj);
+    if (hitItem) {
+      selectComposeItem(hitItem.uid);
+      return;
+    }
+  }
+  selectComposeItem(null);
+});
+
 let bboxHelper = null;
 let mixer = null;
 let animClips = [];
@@ -219,10 +277,12 @@ function setCameraMode(mode) {
   if (mode === 'persp') {
     activeCamera = perspCamera;
     controls.object = activeCamera;
+    transformControls.camera = activeCamera;
     frameCurrentRoot();
   } else {
     activeCamera = orthoCamera;
     controls.object = activeCamera;
+    transformControls.camera = activeCamera;
     resizeViewport();
     const box = getActiveBoundingBox();
     const center = box ? box.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 1, 0);
@@ -686,9 +746,20 @@ function setMode(mode) {
   if (mode === 'compose') {
     el.viewportEmpty.classList.toggle('hidden', state.composeItems.length > 0);
     el.animBar.classList.add('hidden');
-  } else if (state.selectedAssetId) {
-    el.viewportEmpty.classList.add('hidden');
-    if (animClips.length > 0) el.animBar.classList.remove('hidden');
+    if (state.selectedComposeUid) {
+      const sel = state.composeItems.find((i) => i.uid === state.selectedComposeUid);
+      if (sel) {
+        transformControls.attach(sel.group);
+        gizmoHelper.visible = true;
+      }
+    }
+  } else {
+    transformControls.detach();
+    gizmoHelper.visible = false;
+    if (state.selectedAssetId) {
+      el.viewportEmpty.classList.add('hidden');
+      if (animClips.length > 0) el.animBar.classList.remove('hidden');
+    }
   }
   frameCurrentRoot();
 }
@@ -700,6 +771,66 @@ function renderComposeSelect() {
       return `<option value="${a.id}:${lv.version}">${escapeHtml(a.name)} (v${lv.version})</option>`;
     })
     .join('');
+}
+
+function computeSmartPosition(category) {
+  if (state.composeItems.length === 0) return { x: 0, y: 0, z: 0, rotY: 0 };
+
+  const platform = state.composeItems.find((i) => i.category === 'platform');
+  if ((category === 'karakter' || category === 'kule') && platform) {
+    const occupiedOnPlatform = state.composeItems.some(
+      (i) => i !== platform && Math.hypot(i.x - platform.x, i.z - platform.z) < 0.8
+    );
+    if (!occupiedOnPlatform) {
+      return { x: platform.x, y: Math.round(Math.max(0.8, platform.height * 0.72) * 100) / 100, z: platform.z, rotY: 0 };
+    }
+  }
+  if (category === 'mermi' && platform) {
+    return { x: round2Num(platform.x + 1.15), y: round2Num(platform.height * 0.72 + 0.35), z: round2Num(platform.z + 0.65), rotY: 0 };
+  }
+  // Place to the right of existing models so nothing overlaps at (0,0,0)
+  const maxX = Math.max(...state.composeItems.map((i) => i.x));
+  return { x: round2Num(maxX + 2.2), y: 0, z: 0, rotY: 0 };
+}
+
+function round2Num(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function selectComposeItem(uid) {
+  state.selectedComposeUid = uid;
+  const item = state.composeItems.find((i) => i.uid === uid);
+  if (item && state.mode === 'compose') {
+    transformControls.attach(item.group);
+    gizmoHelper.visible = true;
+    el.composeSelectInfo.textContent = `Seçili: ${item.name} (Oklarla taşı / E ile döndür)`;
+  } else {
+    transformControls.detach();
+    gizmoHelper.visible = false;
+    el.composeSelectInfo.textContent = '3D sahnede bir modele tıklayıp oklarla taşıyın';
+  }
+  el.composeItems.querySelectorAll('.compose-row').forEach((r) => {
+    r.classList.toggle('selected', r.dataset.uid === uid);
+  });
+}
+
+function setGizmoMode(mode) {
+  state.gizmoMode = mode;
+  transformControls.setMode(mode);
+  document.querySelectorAll('[data-gizmo]').forEach((b) => b.classList.toggle('active', b.dataset.gizmo === mode));
+}
+
+function syncComposeRowInputs(item) {
+  const row = el.composeItems.querySelector(`.compose-row[data-uid="${item.uid}"]`);
+  if (!row) return;
+  const setVal = (prop, val) => {
+    const inp = row.querySelector(`input[data-prop="${prop}"]`);
+    if (inp && document.activeElement !== inp) inp.value = val;
+  };
+  setVal('x', item.x.toFixed(2));
+  setVal('y', item.y.toFixed(2));
+  setVal('z', item.z.toFixed(2));
+  setVal('rotY', String(item.rotY));
 }
 
 async function addToComposeScene(assetId, verNum, presetPos = null) {
@@ -732,6 +863,7 @@ async function addToComposeScene(assetId, verNum, presetPos = null) {
       action.play();
     }
 
+    const pos = presetPos || computeSmartPosition(asset.category);
     const item = {
       uid: Math.random().toString(36).slice(2, 8),
       assetId: asset.id,
@@ -743,10 +875,10 @@ async function addToComposeScene(assetId, verNum, presetPos = null) {
       clips,
       activeClipIdx: 0,
       activeAction: action,
-      x: presetPos ? presetPos.x : 0,
-      y: presetPos ? presetPos.y : 0,
-      z: presetPos ? presetPos.z : 0,
-      rotY: presetPos ? presetPos.rotY : 0,
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      rotY: pos.rotY || 0,
       height,
     };
     group.position.set(item.x, item.y, item.z);
@@ -757,6 +889,7 @@ async function addToComposeScene(assetId, verNum, presetPos = null) {
     el.viewportEmpty.classList.add('hidden');
     renderComposeList();
     updateComposeAnimBar();
+    selectComposeItem(item.uid);
     frameCurrentRoot();
     return item;
   } catch (err) {
@@ -770,8 +903,7 @@ async function addToComposeScene(assetId, verNum, presetPos = null) {
 function updateComposeAnimBar() {
   const animCount = state.composeItems.filter((i) => i.clips && i.clips.length > 0).length;
   el.composeAnimBar.classList.toggle('hidden', animCount === 0);
-  el.composeAnimInfo.textContent = `${animCount} animasyonlu parça ${state.composeAnimPlaying ? 'oynatılıyor' : 'duraklatıldı'}`;
-  el.composeAnimPlayBtn.textContent = state.composeAnimPlaying ? '⏸ Animasyonları Durdur' : '▶ Animasyonları Oynat';
+  el.composeAnimPlayBtn.textContent = state.composeAnimPlaying ? '⏸ Durdur' : '▶ Oynat';
 }
 
 function syncComposeAnimSpeed() {
@@ -784,6 +916,7 @@ function syncComposeAnimSpeed() {
 }
 
 function clearComposeScene() {
+  selectComposeItem(null);
   for (const it of state.composeItems) {
     if (it.mixer) it.mixer.stopAllAction();
     composeRoot.remove(it.group);
@@ -810,7 +943,7 @@ function renderComposeList() {
               .join('')}<option value="-1" ${it.activeClipIdx === -1 ? 'selected' : ''}>⏹ Kapalı</option></select>`
           : `<span class="muted-small">Statik</span>`;
       return `
-      <div class="compose-row" data-uid="${it.uid}">
+      <div class="compose-row${it.uid === state.selectedComposeUid ? ' selected' : ''}" data-uid="${it.uid}">
         <b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(it.name)}</b>
         <label>X <input type="number" step="0.1" data-prop="x" value="${it.x.toFixed(2)}" /></label>
         <label>Y <input type="number" step="0.1" data-prop="y" value="${it.y.toFixed(2)}" /></label>
@@ -824,6 +957,10 @@ function renderComposeList() {
 
   el.composeItems.querySelectorAll('.compose-row').forEach((row) => {
     const item = state.composeItems.find((i) => i.uid === row.dataset.uid);
+    row.addEventListener('click', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+      selectComposeItem(item.uid);
+    });
     row.querySelectorAll('input').forEach((inp) => {
       inp.addEventListener('input', () => {
         const val = Number(inp.value) || 0;
@@ -850,6 +987,7 @@ function renderComposeList() {
       });
     }
     row.querySelector('[data-remove]').addEventListener('click', () => {
+      if (state.selectedComposeUid === item.uid) selectComposeItem(null);
       if (item.mixer) item.mixer.stopAllAction();
       composeRoot.remove(item.group);
       disposeObject(item.group);
@@ -1198,6 +1336,18 @@ el.composeClearBtn.addEventListener('click', clearComposeScene);
 el.composeAnimPlayBtn.addEventListener('click', () => {
   state.composeAnimPlaying = !state.composeAnimPlaying;
   syncComposeAnimSpeed();
+});
+document.querySelectorAll('[data-gizmo]').forEach((b) => {
+  b.addEventListener('click', () => setGizmoMode(b.dataset.gizmo));
+});
+el.gizmoDeselectBtn.addEventListener('click', () => selectComposeItem(null));
+window.addEventListener('keydown', (e) => {
+  if (state.mode !== 'compose') return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'w' || e.key === 'W') setGizmoMode('translate');
+  else if (e.key === 'e' || e.key === 'E') setGizmoMode('rotate');
+  else if (e.key === 'Escape') selectComposeItem(null);
 });
 document.querySelectorAll('[data-cspeed]').forEach((b) => {
   b.addEventListener('click', () => {
