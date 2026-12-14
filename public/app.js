@@ -31,9 +31,11 @@ const state = {
   autoSpin: false,
   animSpeed: 1,
   animPlaying: true,
+  composeAnimSpeed: 1,
+  composeAnimPlaying: true,
   pin: localStorage.getItem('lz_team_pin') || '',
   author: localStorage.getItem('lz_author') || '',
-  composeItems: [], // { uid, assetId, version, name, group, x, y, z, rotY, scale, height }
+  composeItems: [], // { uid, assetId, version, category, name, group, mixer, clips, activeClipIdx, activeAction, x, y, z, rotY, height }
 };
 
 // DOM references
@@ -60,8 +62,14 @@ const el = {
   composePanel: document.getElementById('composePanel'),
   composeAddSelect: document.getElementById('composeAddSelect'),
   composeAddBtn: document.getElementById('composeAddBtn'),
+  composeQuickTowerBtn: document.getElementById('composeQuickTowerBtn'),
   composeStackBtn: document.getElementById('composeStackBtn'),
+  composeSaveBtn: document.getElementById('composeSaveBtn'),
+  composeLoadBtn: document.getElementById('composeLoadBtn'),
   composeClearBtn: document.getElementById('composeClearBtn'),
+  composeAnimBar: document.getElementById('composeAnimBar'),
+  composeAnimPlayBtn: document.getElementById('composeAnimPlayBtn'),
+  composeAnimInfo: document.getElementById('composeAnimInfo'),
   composeItems: document.getElementById('composeItems'),
   comparePanel: document.getElementById('comparePanel'),
   cmpA: document.getElementById('cmpA'),
@@ -361,12 +369,17 @@ function playClip(idx) {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.1);
-  if (mixer && activeAction) {
+  if (state.mode !== 'compose' && mixer && activeAction) {
     mixer.update(dt);
     const dur = activeAction.getClip().duration || 1;
     const t = activeAction.time % dur;
     el.animScrub.value = String(Math.round((t / dur) * 1000));
     el.animTime.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s`;
+  }
+  if (state.mode === 'compose') {
+    for (const it of state.composeItems) {
+      if (it.mixer) it.mixer.update(dt);
+    }
   }
   if (state.autoSpin) {
     const targetRoot = state.mode === 'compose' ? composeRoot : singleRoot;
@@ -685,9 +698,9 @@ function renderComposeSelect() {
     .join('');
 }
 
-async function addToComposeScene(assetId, verNum) {
+async function addToComposeScene(assetId, verNum, presetPos = null) {
   const asset = state.assets.find((a) => a.id === assetId);
-  if (!asset) return;
+  if (!asset) return null;
   const ver = asset.versions.find((v) => v.version === verNum) || asset.versions[asset.versions.length - 1];
   el.viewportLoading.classList.remove('hidden');
   el.loadingText.textContent = `${asset.name} sahneye ekleniyor...`;
@@ -703,47 +716,106 @@ async function addToComposeScene(assetId, verNum) {
     applyWireframeTo(group, state.wireframe);
     const box = new THREE.Box3().setFromObject(group);
     const height = box.isEmpty() ? 1 : box.max.y - box.min.y;
+
+    let itemMixer = null;
+    let clips = [];
+    let action = null;
+    if (gltf.animations && gltf.animations.length > 0) {
+      itemMixer = new THREE.AnimationMixer(group);
+      clips = gltf.animations;
+      action = itemMixer.clipAction(clips[0]);
+      action.timeScale = state.composeAnimPlaying ? state.composeAnimSpeed : 0;
+      action.play();
+    }
+
     const item = {
       uid: Math.random().toString(36).slice(2, 8),
       assetId: asset.id,
+      version: ver.version,
       category: asset.category,
       name: `${asset.name} v${ver.version}`,
       group,
-      x: 0,
-      y: 0,
-      z: 0,
-      rotY: 0,
+      mixer: itemMixer,
+      clips,
+      activeClipIdx: 0,
+      activeAction: action,
+      x: presetPos ? presetPos.x : 0,
+      y: presetPos ? presetPos.y : 0,
+      z: presetPos ? presetPos.z : 0,
+      rotY: presetPos ? presetPos.rotY : 0,
       height,
     };
+    group.position.set(item.x, item.y, item.z);
+    group.rotation.y = THREE.MathUtils.degToRad(item.rotY);
+
     composeRoot.add(group);
     state.composeItems.push(item);
     el.viewportEmpty.classList.add('hidden');
     renderComposeList();
+    updateComposeAnimBar();
     frameCurrentRoot();
+    return item;
   } catch (err) {
     showToast('Sahneye eklenemedi: ' + err.message);
+    return null;
   } finally {
     el.viewportLoading.classList.add('hidden');
   }
 }
 
+function updateComposeAnimBar() {
+  const animCount = state.composeItems.filter((i) => i.clips && i.clips.length > 0).length;
+  el.composeAnimBar.classList.toggle('hidden', animCount === 0);
+  el.composeAnimInfo.textContent = `${animCount} animasyonlu parça ${state.composeAnimPlaying ? 'oynatılıyor' : 'duraklatıldı'}`;
+  el.composeAnimPlayBtn.textContent = state.composeAnimPlaying ? '⏸ Animasyonları Durdur' : '▶ Animasyonları Oynat';
+}
+
+function syncComposeAnimSpeed() {
+  for (const it of state.composeItems) {
+    if (it.activeAction) {
+      it.activeAction.timeScale = state.composeAnimPlaying ? state.composeAnimSpeed : 0;
+    }
+  }
+  updateComposeAnimBar();
+}
+
+function clearComposeScene() {
+  for (const it of state.composeItems) {
+    if (it.mixer) it.mixer.stopAllAction();
+    composeRoot.remove(it.group);
+    disposeObject(it.group);
+  }
+  state.composeItems = [];
+  renderComposeList();
+  updateComposeAnimBar();
+  el.viewportEmpty.classList.remove('hidden');
+  updateBBoxHelper();
+}
+
 function renderComposeList() {
   if (state.composeItems.length === 0) {
-    el.composeItems.innerHTML = '<div class="muted-small">Platform, Karakter ve Mermi modellerini ekleyip aynı sahnede ölçeklerini test edin.</div>';
+    el.composeItems.innerHTML = '<div class="muted-small">Platform, Karakter ve Mermi modellerini ekleyip aynı sahnede ölçek ve animasyonlarını test edin.</div>';
     return;
   }
   el.composeItems.innerHTML = state.composeItems
-    .map(
-      (it) => `
+    .map((it) => {
+      const animCtrl =
+        it.clips && it.clips.length > 0
+          ? `<select data-clip="${it.uid}" title="Animasyon klibi">${it.clips
+              .map((c, idx) => `<option value="${idx}" ${idx === it.activeClipIdx ? 'selected' : ''}>▶ ${escapeHtml(c.name || `Klip ${idx + 1}`)}</option>`)
+              .join('')}<option value="-1" ${it.activeClipIdx === -1 ? 'selected' : ''}>⏹ Kapalı</option></select>`
+          : `<span class="muted-small">Statik</span>`;
+      return `
       <div class="compose-row" data-uid="${it.uid}">
         <b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(it.name)}</b>
         <label>X <input type="number" step="0.1" data-prop="x" value="${it.x.toFixed(2)}" /></label>
         <label>Y <input type="number" step="0.1" data-prop="y" value="${it.y.toFixed(2)}" /></label>
         <label>Z <input type="number" step="0.1" data-prop="z" value="${it.z.toFixed(2)}" /></label>
         <label>Dön° <input type="number" step="15" data-prop="rotY" value="${it.rotY}" /></label>
+        ${animCtrl}
         <button class="btn btn-sm btn-danger" data-remove="${it.uid}">✕</button>
-      </div>`
-    )
+      </div>`;
+    })
     .join('');
 
   el.composeItems.querySelectorAll('.compose-row').forEach((row) => {
@@ -757,14 +829,81 @@ function renderComposeList() {
         updateBBoxHelper();
       });
     });
+    const clipSel = row.querySelector('[data-clip]');
+    if (clipSel) {
+      clipSel.addEventListener('change', () => {
+        const idx = Number(clipSel.value);
+        item.activeClipIdx = idx;
+        if (item.mixer) item.mixer.stopAllAction();
+        if (idx >= 0 && item.clips[idx]) {
+          item.activeAction = item.mixer.clipAction(item.clips[idx]);
+          item.activeAction.reset();
+          item.activeAction.timeScale = state.composeAnimPlaying ? state.composeAnimSpeed : 0;
+          item.activeAction.play();
+        } else {
+          item.activeAction = null;
+        }
+      });
+    }
     row.querySelector('[data-remove]').addEventListener('click', () => {
+      if (item.mixer) item.mixer.stopAllAction();
       composeRoot.remove(item.group);
       disposeObject(item.group);
       state.composeItems = state.composeItems.filter((i) => i.uid !== item.uid);
       renderComposeList();
+      updateComposeAnimBar();
+      if (state.composeItems.length === 0) el.viewportEmpty.classList.remove('hidden');
       frameCurrentRoot();
     });
   });
+}
+
+async function quickBuildTowerScene() {
+  const platform = state.assets.find((a) => a.category === 'platform');
+  const charModel = state.assets.find((a) => a.category === 'karakter' || a.category === 'kule');
+  const proj = state.assets.find((a) => a.category === 'mermi');
+  const toAdd = [platform, charModel, proj].filter(Boolean);
+  if (toAdd.length === 0) {
+    showToast('Katalogda kurulacak model bulunamadı.');
+    return;
+  }
+  clearComposeScene();
+  for (const a of toAdd) {
+    const lv = a.versions[a.versions.length - 1];
+    await addToComposeScene(a.id, lv.version);
+  }
+  autoStackCompose();
+  showToast('Hazır kule sahnesi kuruldu.');
+}
+
+function saveComposePreset() {
+  if (state.composeItems.length === 0) return showToast('Kaydedilecek parça yok.');
+  const preset = state.composeItems.map((i) => ({
+    assetId: i.assetId,
+    version: i.version,
+    x: i.x,
+    y: i.y,
+    z: i.z,
+    rotY: i.rotY,
+  }));
+  localStorage.setItem('lz_compose_preset', JSON.stringify(preset));
+  el.composeLoadBtn.classList.remove('hidden');
+  showToast('Sahne düzeni kaydedildi.');
+}
+
+async function loadComposePreset() {
+  let preset;
+  try {
+    preset = JSON.parse(localStorage.getItem('lz_compose_preset') || '[]');
+  } catch {
+    return;
+  }
+  if (!Array.isArray(preset) || preset.length === 0) return;
+  clearComposeScene();
+  for (const p of preset) {
+    await addToComposeScene(p.assetId, p.version, p);
+  }
+  showToast('Kayıtlı sahne düzeni yüklendi.');
 }
 
 function autoStackCompose() {
@@ -1042,17 +1181,27 @@ el.composeAddBtn.addEventListener('click', () => {
   const [id, v] = val.split(':');
   addToComposeScene(id, Number(v));
 });
+el.composeQuickTowerBtn.addEventListener('click', quickBuildTowerScene);
 el.composeStackBtn.addEventListener('click', autoStackCompose);
-el.composeClearBtn.addEventListener('click', () => {
-  for (const it of state.composeItems) {
-    composeRoot.remove(it.group);
-    disposeObject(it.group);
-  }
-  state.composeItems = [];
-  renderComposeList();
-  el.viewportEmpty.classList.remove('hidden');
-  updateBBoxHelper();
+el.composeSaveBtn.addEventListener('click', saveComposePreset);
+el.composeLoadBtn.addEventListener('click', loadComposePreset);
+el.composeClearBtn.addEventListener('click', clearComposeScene);
+
+el.composeAnimPlayBtn.addEventListener('click', () => {
+  state.composeAnimPlaying = !state.composeAnimPlaying;
+  syncComposeAnimSpeed();
 });
+document.querySelectorAll('[data-cspeed]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.composeAnimSpeed = Number(b.dataset.cspeed);
+    document.querySelectorAll('[data-cspeed]').forEach((x) => x.classList.toggle('active', x === b));
+    syncComposeAnimSpeed();
+  });
+});
+
+if (localStorage.getItem('lz_compose_preset')) {
+  el.composeLoadBtn.classList.remove('hidden');
+}
 
 // Compare buttons
 el.cmpA.addEventListener('change', () => {

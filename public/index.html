@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Love Zombie Defence — 3D Asset Studio</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=2" />
   <script type="importmap">
     {
       "imports": {
@@ -124,16 +124,29 @@
       <!-- BİRLEŞİK SAHNE PANELİ -->
       <div class="sub-panel hidden" id="composePanel">
         <div class="sub-panel-head">
-          <b>Birleşik Sahne (Oran &amp; Yerleşim Testi)</b>
+          <b>Birleşik Sahne (Oran, Yerleşim &amp; Animasyon Testi)</b>
           <div class="sub-actions">
             <select id="composeAddSelect"></select>
-            <button class="btn btn-sm btn-primary" id="composeAddBtn">+ Sahneye Ekle</button>
-            <button class="btn btn-sm btn-ghost" id="composeStackBtn" title="Seçili parçaları otomatik üst üste oturt">Üst Üste Oturt</button>
+            <button class="btn btn-sm btn-primary" id="composeAddBtn">+ Ekle</button>
+            <button class="btn btn-sm" id="composeQuickTowerBtn" title="Platform + Karakter + Mermi tek tıkla kur">⚡ Hazır Kule Kur</button>
+            <button class="btn btn-sm btn-ghost" id="composeStackBtn" title="Parçaları otomatik üst üste oturt">Üst Üste Oturt</button>
+            <button class="btn btn-sm btn-ghost" id="composeSaveBtn" title="Mevcut yerleşimi tarayıcıda kaydet">💾 Kaydet</button>
+            <button class="btn btn-sm btn-ghost hidden" id="composeLoadBtn" title="Kayıtlı yerleşimi geri yükle">📂 Yükle</button>
             <button class="btn btn-sm btn-ghost" id="composeClearBtn">Temizle</button>
           </div>
         </div>
+        <div class="compose-anim-bar hidden" id="composeAnimBar">
+          <button class="btn btn-sm" id="composeAnimPlayBtn">⏸ Animasyonları Durdur</button>
+          <span class="muted-small" id="composeAnimInfo">1 animasyonlu parça oynatılıyor</span>
+          <div class="btn-group">
+            <button class="chip" data-cspeed="0.5">0.5×</button>
+            <button class="chip active" data-cspeed="1">1×</button>
+            <button class="chip" data-cspeed="2">2×</button>
+            <button class="chip" data-cspeed="3">3×</button>
+          </div>
+        </div>
         <div class="compose-items" id="composeItems">
-          <div class="muted-small">Platform, Karakter ve Mermi modellerini ekleyip aynı sahnede ölçeklerini test edin.</div>
+          <div class="muted-small">Platform, Karakter ve Mermi modellerini ekleyip aynı sahnede ölçek ve animasyonlarını test edin.</div>
         </div>
       </div>
 
@@ -241,6 +254,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/app.js?v=2"></script>
 </body>
 </html>
