@@ -36,6 +36,7 @@ const state = {
   composeAnimPlaying: true,
   selectedComposeUid: null,
   gizmoMode: 'translate',
+  gizmoSnap: false,
   pin: localStorage.getItem('lz_team_pin') || '',
   author: localStorage.getItem('lz_author') || '',
   composeItems: [], // { uid, assetId, version, category, name, group, mixer, clips, activeClipIdx, activeAction, x, y, z, rotY, height }
@@ -77,6 +78,7 @@ const el = {
   composeAnimBar: document.getElementById('composeAnimBar'),
   composeAnimPlayBtn: document.getElementById('composeAnimPlayBtn'),
   composeSelectInfo: document.getElementById('composeSelectInfo'),
+  gizmoSnapBtn: document.getElementById('gizmoSnapBtn'),
   gizmoDeselectBtn: document.getElementById('gizmoDeselectBtn'),
   composeItems: document.getElementById('composeItems'),
   comparePanel: document.getElementById('comparePanel'),
@@ -820,6 +822,14 @@ function setGizmoMode(mode) {
   document.querySelectorAll('[data-gizmo]').forEach((b) => b.classList.toggle('active', b.dataset.gizmo === mode));
 }
 
+function toggleGizmoSnap() {
+  state.gizmoSnap = !state.gizmoSnap;
+  transformControls.setTranslationSnap(state.gizmoSnap ? 0.25 : null);
+  transformControls.setRotationSnap(state.gizmoSnap ? THREE.MathUtils.degToRad(15) : null);
+  el.gizmoSnapBtn.classList.toggle('active', state.gizmoSnap);
+  showToast(state.gizmoSnap ? 'Snap açık (0.25m / 15°)' : 'Snap kapalı (serbest)');
+}
+
 function syncComposeRowInputs(item) {
   const row = el.composeItems.querySelector(`.compose-row[data-uid="${item.uid}"]`);
   if (!row) return;
@@ -1340,6 +1350,7 @@ el.composeAnimPlayBtn.addEventListener('click', () => {
 document.querySelectorAll('[data-gizmo]').forEach((b) => {
   b.addEventListener('click', () => setGizmoMode(b.dataset.gizmo));
 });
+el.gizmoSnapBtn.addEventListener('click', toggleGizmoSnap);
 el.gizmoDeselectBtn.addEventListener('click', () => selectComposeItem(null));
 window.addEventListener('keydown', (e) => {
   if (state.mode !== 'compose') return;
@@ -1347,6 +1358,7 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.key === 'w' || e.key === 'W') setGizmoMode('translate');
   else if (e.key === 'e' || e.key === 'E') setGizmoMode('rotate');
+  else if (e.key === 's' || e.key === 'S') toggleGizmoSnap();
   else if (e.key === 'Escape') selectComposeItem(null);
 });
 document.querySelectorAll('[data-cspeed]').forEach((b) => {

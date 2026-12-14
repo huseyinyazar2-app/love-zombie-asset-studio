@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Love Zombie Defence — 3D Asset Studio</title>
-  <link rel="stylesheet" href="/styles.css?v=4" />
+  <link rel="stylesheet" href="/styles.css?v=5" />
   <script type="importmap">
     {
       "imports": {
@@ -140,6 +140,7 @@
           <div class="btn-group">
             <button class="chip active" data-gizmo="translate" title="Seçili modeli fareyle taşı (W)">✥ Taşı (W)</button>
             <button class="chip" data-gizmo="rotate" title="Seçili modeli fareyle döndür (E)">↻ Döndür (E)</button>
+            <button class="chip" id="gizmoSnapBtn" title="Izgaraya yapıştır: 0.25m ve 15° adımlar (S)">🧲 Snap</button>
             <button class="chip" id="gizmoDeselectBtn" title="Seçimi bırak (Esc)">Seçimi Bırak</button>
           </div>
           <span class="muted-small" id="composeSelectInfo">3D sahnede bir modele tıklayıp oklarla taşıyın</span>
@@ -263,7 +264,7 @@
           <h4>2. Üstteki 3 Ana Mod</h4>
           <ul>
             <li><b>Tekil İnceleme:</b> Seçili modeli tek başına incelersiniz. Animasyon varsa altta <b>Animasyon Çubuğu</b> açılır (klip seçimi, <code>0.5×–3×</code> hız ve kare kaydırıcı).</li>
-            <li><b>Birleşik Sahne:</b> Platform + Karakter + Mermi gibi parçaları aynı sahnede birleştirip oranları ve animasyon sırasında iç içe geçme (clipping) olup olmadığını test edersiniz. Yeni eklenen parçalar üst üste binmeden akıllı yerleştirilir. <b>3D sahnede herhangi bir modele tıklayıp çıkan oklarla fareyle taşıyabilir (<code>W</code>) veya döndürebilirsiniz (<code>E</code>, bırakmak için <code>Esc</code>).</b> <b>⚡ Hazır Kule Kur</b> tek tıkla kurulum yapar; <b>💾 Kaydet / 📂 Yükle</b> düzeni tarayıcıda saklar.</li>
+            <li><b>Birleşik Sahne:</b> Platform + Karakter + Mermi gibi parçaları aynı sahnede birleştirip oranları ve animasyon sırasında iç içe geçme (clipping) olup olmadığını test edersiniz. Yeni eklenen parçalar üst üste binmeden akıllı yerleştirilir. <b>3D sahnede herhangi bir modele tıklayıp çıkan oklarla fareyle taşıyabilir (<code>W</code>) veya döndürebilirsiniz (<code>E</code>, bırakmak için <code>Esc</code>); <code>🧲 Snap (S)</code> ile 0.25m / 15° adımlarla tam hizalayabilirsiniz.</b> <b>⚡ Hazır Kule Kur</b> tek tıkla kurulum yapar; <b>💾 Kaydet / 📂 Yükle</b> düzeni tarayıcıda saklar.</li>
             <li><b>v1 ↔ v2 Kıyasla:</b> Aynı modelin iki sürümü arasındaki üçgen, VRAM, doku ve uyarı farklarını tablo ve 3D sahnede yan yana görürsünüz.</li>
           </ul>
         </div>
@@ -316,6 +317,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script type="module" src="/app.js?v=4"></script>
+  <script type="module" src="/app.js?v=5"></script>
 </body>
 </html>
