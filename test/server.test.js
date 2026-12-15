@@ -226,3 +226,51 @@ test('Total disk quota returns 507 and leaves no partial tmp files', async () =>
     await srv.close();
   }
 });
+
+test('Env-based login auth gates pages/API/files while keeping /api/health open', async () => {
+  const srv = await startTestServer({
+    authUser: 'TestUser',
+    authPass: 'SecretPass123',
+  });
+  try {
+    // Health stays open
+    const h = await fetch(`${srv.baseUrl}/api/health`);
+    assert.equal(h.status, 200);
+    const hData = await h.json();
+    assert.equal(hData.authEnabled, true);
+
+    // Home redirects to /login when unauthenticated
+    const home = await fetch(`${srv.baseUrl}/`, { redirect: 'manual' });
+    assert.equal(home.status, 302);
+    assert.equal(home.headers.get('location'), '/login');
+
+    // API returns 401 when unauthenticated
+    const apiUnauth = await fetch(`${srv.baseUrl}/api/assets`);
+    assert.equal(apiUnauth.status, 401);
+
+    // Wrong login returns 401
+    const badLogin = await fetch(`${srv.baseUrl}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'TestUser', password: 'Wrong' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Valid login returns Set-Cookie
+    const okLogin = await fetch(`${srv.baseUrl}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'TestUser', password: 'SecretPass123' }),
+    });
+    assert.equal(okLogin.status, 200);
+    const setCookie = okLogin.headers.get('set-cookie') || '';
+    assert.match(setCookie, /lz_auth=/);
+    const cookieVal = setCookie.split(';')[0];
+
+    // Authenticated request succeeds
+    const apiAuth = await fetch(`${srv.baseUrl}/api/assets`, { headers: { Cookie: cookieVal } });
+    assert.equal(apiAuth.status, 200);
+  } finally {
+    await srv.close();
+  }
+});

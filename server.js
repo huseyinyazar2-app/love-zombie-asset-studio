@@ -33,6 +33,12 @@ export function createApp(opts = {}) {
   const maxFileBytes = Number(opts.maxFileBytes ?? process.env.MAX_FILE_BYTES ?? 100 * 1024 * 1024); // 100 MB
   const maxTotalBytes = Number(opts.maxTotalBytes ?? process.env.MAX_TOTAL_BYTES ?? 5 * 1024 * 1024 * 1024); // 5 GB
   const teamPin = String(opts.teamPin ?? process.env.TEAM_PIN ?? '').trim();
+  const authUser = String(opts.authUser ?? process.env.AUTH_USER ?? '').trim();
+  const authPass = String(opts.authPass ?? process.env.AUTH_PASS ?? '').trim();
+  const authEnabled = Boolean(authUser && authPass);
+  const expectedCookieToken = authEnabled
+    ? crypto.createHmac('sha256', authPass).update(`${authUser}:lz-studio-v1`).digest('hex')
+    : '';
 
   fs.mkdirSync(filesDir, { recursive: true });
   fs.mkdirSync(tmpDir, { recursive: true });
@@ -67,11 +73,100 @@ export function createApp(opts = {}) {
     return total;
   }
 
+  function safeEqualStr(a, b) {
+    const ba = Buffer.from(String(a));
+    const bb = Buffer.from(String(b));
+    if (ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+  }
+
   function checkPin(req) {
     if (!teamPin) return true;
-    const provided = String(req.headers['x-team-pin'] || '').trim();
-    if (provided.length !== teamPin.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(teamPin));
+    return safeEqualStr(String(req.headers['x-team-pin'] || '').trim(), teamPin);
+  }
+
+  function isAuthenticated(req) {
+    if (!authEnabled) return true;
+    const cookieHeader = String(req.headers.cookie || '');
+    for (const part of cookieHeader.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq === -1) continue;
+      const k = part.slice(0, eq).trim();
+      const v = part.slice(eq + 1).trim();
+      if (k === 'lz_auth' && safeEqualStr(v, expectedCookieToken)) return true;
+    }
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Basic ')) {
+      try {
+        const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
+        const sep = decoded.indexOf(':');
+        if (sep !== -1) {
+          const u = decoded.slice(0, sep);
+          const p = decoded.slice(sep + 1);
+          if (safeEqualStr(u, authUser) && safeEqualStr(p, authPass)) return true;
+        }
+      } catch {
+        // ignore invalid base64
+      }
+    }
+    return false;
+  }
+
+  function sendLoginPage(res) {
+    const html = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Giriş — Love Zombie Asset Studio</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#121512;color:#eef2ea;font:14px/1.5 "Segoe UI",system-ui,sans-serif;padding:16px}
+  .box{width:100%;max-width:360px;background:#1a1f1a;border:1px solid #2f382f;border-radius:12px;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
+  .badge{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#72b043,#4b7c29);font-weight:800;color:#fff;margin-bottom:10px}
+  h1{margin:0 0 4px;font-size:18px}
+  p{margin:0 0 18px;color:#98a392;font-size:12.5px}
+  label{display:block;font-size:12px;color:#98a392;margin-bottom:12px}
+  input{width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;border:1px solid #2f382f;background:#121512;color:#eef2ea;font:inherit;outline:none}
+  input:focus{border-color:#72b043}
+  button{width:100%;margin-top:6px;padding:10px;border:1px solid #5b9331;border-radius:7px;background:#72b043;color:#0e160a;font:700 13px/1 "Segoe UI",sans-serif;cursor:pointer}
+  button:hover{filter:brightness(1.08)}
+  .err{display:none;margin-bottom:12px;padding:8px 10px;border-radius:6px;background:rgba(224,90,71,.16);border:1px solid rgba(224,90,71,.45);color:#ffb3a8;font-size:12.5px}
+</style>
+</head>
+<body>
+  <form class="box" id="f">
+    <div class="badge">3D</div>
+    <h1>Love Zombie · Asset Studio</h1>
+    <p>Devam etmek için ekip kullanıcı adı ve şifresini girin.</p>
+    <div class="err" id="err"></div>
+    <label>Kullanıcı Adı<input type="text" id="u" autocomplete="username" required autofocus /></label>
+    <label>Şifre<input type="password" id="p" autocomplete="current-password" required /></label>
+    <button type="submit">Giriş Yap</button>
+  </form>
+  <script>
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.style.display = 'none';
+      const r = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('u').value.trim(), password: document.getElementById('p').value })
+      });
+      if (r.ok) { location.href = '/'; return; }
+      err.textContent = 'Kullanıcı adı veya şifre hatalı.';
+      err.style.display = 'block';
+    });
+  </script>
+</body>
+</html>`;
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(html),
+      'Cache-Control': 'no-store',
+    });
+    res.end(html);
   }
 
   function sendJson(res, status, data, extraHeaders = {}) {
@@ -381,7 +476,7 @@ export function createApp(opts = {}) {
       const u = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const pathname = decodeURIComponent(u.pathname);
 
-      // Health
+      // Health (always accessible for Coolify healthcheck)
       if (req.method === 'GET' && pathname === '/api/health') {
         const mem = process.memoryUsage();
         const diskUsedBytes = await computeDiskUsedBytes();
@@ -393,7 +488,43 @@ export function createApp(opts = {}) {
           diskLimitBytes: maxTotalBytes,
           maxFileBytes,
           assetCount: db.assets.length,
+          authEnabled,
         });
+      }
+
+      // Login / Logout routes
+      if (req.method === 'GET' && pathname === '/login') {
+        if (!authEnabled || isAuthenticated(req)) {
+          res.writeHead(302, { Location: '/' });
+          return res.end();
+        }
+        return sendLoginPage(res);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/login') {
+        if (!authEnabled) return sendJson(res, 200, { ok: true });
+        const body = await readJsonBody(req);
+        const uVal = String(body.username || '').trim();
+        const pVal = String(body.password || '');
+        if (!safeEqualStr(uVal, authUser) || !safeEqualStr(pVal, authPass)) {
+          return sendJson(res, 401, { error: 'Kullanıcı adı veya şifre hatalı.' });
+        }
+        const isHttps = req.headers['x-forwarded-proto'] === 'https';
+        const cookie = `lz_auth=${expectedCookieToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isHttps ? '; Secure' : ''}`;
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookie });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/logout') {
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'lz_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
+      }
+
+      // Gate all remaining pages, API endpoints, and GLB files when AUTH_USER & AUTH_PASS are set
+      if (authEnabled && !isAuthenticated(req)) {
+        if (pathname.startsWith('/api/') || pathname.startsWith('/files/')) {
+          return sendJson(res, 401, { error: 'Giriş gerekli.' });
+        }
+        res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
+        return res.end();
       }
 
       // Config
